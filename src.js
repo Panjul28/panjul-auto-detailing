@@ -50,8 +50,9 @@ async function loginAdmin(){
  admin=true;await renderAdmin()
 }
 async function renderAdmin(){
- $('#content').innerHTML=`<section class="card"><h2>Dashboard Admin</h2><button id="refresh">Muat ulang booking</button> <button id="logout" class="dark">Keluar</button><div id="adminRows"></div></section>`
+ $('#content').innerHTML=`<section class="card"><h2>Dashboard Admin</h2><button id="refresh">Muat ulang booking</button> <button id="logout" class="dark">Keluar</button><div id="serviceManager"></div><div id="adminRows"></div></section>`
  $('#refresh').onclick=renderAdmin
+ await renderServiceManager()
  $('#logout').onclick=async()=>{await db.auth.signOut();admin=false;renderCustomer()}
  const {data,error}=await db.from('bookings').select('*').order('created_at',{ascending:false})
  if(error){$('#adminRows').innerHTML=`<div class="notice">${esc(error.message)}. Pastikan policy admin di database sudah dipasang.</div>`;return}
@@ -61,6 +62,20 @@ async function renderAdmin(){
  document.querySelectorAll('[data-status]').forEach(x=>x.onclick=()=>changeStatus(x.dataset.id,x.dataset.status))
  document.querySelectorAll('[data-wa]').forEach(x=>x.onclick=()=>sendWA(x.dataset.wa))
 }
+
+async function renderServiceManager(){
+ const host=$('#serviceManager');
+ const {data,error}=await db.from('services').select('*').order('created_at');
+ if(error){host.innerHTML=`<div class="notice">Tidak dapat memuat layanan: ${esc(error.message)}</div>`;return}
+ const rows=data||[];
+ host.innerHTML=`<section class="service-admin"><h3>Kelola Layanan & Harga</h3><p class="muted">Perubahan harga akan digunakan untuk booking baru. Booking lama tetap menyimpan harga saat dipesan.</p>
+ <form id="newService"><div class="fields"><label>Nama layanan<input name="name" required maxlength="100"></label><label>Harga (angka rupiah)<input name="price" type="number" min="0" step="1000" required></label><label class="wide">Deskripsi<input name="description" maxlength="250"></label></div><button type="submit">Tambah Layanan</button></form>
+ <div class="tablewrap"><table><thead><tr><th>Nama layanan</th><th>Harga</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${rows.map(x=>`<tr><td><b>${esc(x.name)}</b><br><small>${esc(x.description||'')}</small></td><td>${money(x.price)}</td><td>${x.active?'Aktif':'Nonaktif'}</td><td><button data-service-edit="${x.id}">Edit</button> <button class="dark" data-service-toggle="${x.id}" data-active="${x.active}">${x.active?'Nonaktifkan':'Aktifkan'}</button></td></tr>`).join('')}</tbody></table></div></section>`;
+ $('#newService').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));const {error}=await db.from('services').insert({name:f.name.trim(),description:f.description||'',price:Number(f.price),active:true});if(error)alert('Gagal menambah layanan: '+error.message);else await renderServiceManager()};
+ host.querySelectorAll('[data-service-edit]').forEach(btn=>btn.onclick=async()=>{const item=rows.find(x=>x.id===btn.dataset.serviceEdit);const name=prompt('Nama layanan:',item.name);if(name===null)return;const price=prompt('Harga dalam rupiah (angka saja):',item.price);if(price===null)return;const description=prompt('Deskripsi:',item.description||'');if(description===null)return;if(!name.trim()||!Number.isFinite(Number(price))||Number(price)<0){alert('Nama atau harga tidak valid.');return}const {error}=await db.from('services').update({name:name.trim(),price:Number(price),description}).eq('id',item.id);if(error)alert('Gagal mengubah layanan: '+error.message);else await renderServiceManager()});
+ host.querySelectorAll('[data-service-toggle]').forEach(btn=>btn.onclick=async()=>{const active=btn.dataset.active==='true';const {error}=await db.from('services').update({active:!active}).eq('id',btn.dataset.serviceToggle);if(error)alert('Gagal mengubah status: '+error.message);else await renderServiceManager()});
+}
+
 async function editSchedule(id){
  const b=bookings.find(x=>x.id===id),date=prompt('Tanggal final (YYYY-MM-DD)',b.final_date||b.requested_date);if(!date)return
  const time=prompt('Jam final (HH:MM)',b.final_time||b.requested_time);if(!time)return
